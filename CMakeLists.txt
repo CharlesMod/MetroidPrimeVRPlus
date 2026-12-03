@@ -18,9 +18,11 @@ add_library(primevr_engine STATIC
     engine/stream_protocol/packetizer.cpp
     engine/stream_protocol/udp_transport.cpp
     engine/hd_assets/material_registry.cpp
+    engine/hd_assets/oot_pack_scanner.cpp
     engine/renderer_vk/vk_dynamic_loader.cpp
     engine/renderer_vk/multiview_pbr_pipeline.cpp
     engine/renderer_vk/late_latch_ubo.cpp
+    engine/renderer_vk/stereo_smoke_renderer.cpp
     engine/hmd_backends/lens_distortion.cpp
     engine/hmd_backends/direct_display_backend.cpp
     engine/hmd_backends/openvr_backend.cpp
@@ -28,7 +30,10 @@ add_library(primevr_engine STATIC
     engine/prime_bridge/prime_vr_bridge.cpp
     engine/prime_bridge/prime_txtr_hook.cpp
     engine/prime_bridge/prime_game_loop.cpp
+    engine/prime_bridge/ciso_reader.cpp
+    engine/prime_bridge/pak_reader.cpp
     engine/launcher/oot_vr_plugin.cpp
+    engine/launcher/z64_rom_reader.cpp
 )
 
 target_include_directories(primevr_engine PUBLIC
@@ -78,6 +83,17 @@ add_test(NAME game_loop_test COMMAND game_loop_test)
 add_executable(latency_and_launcher_test tests/latency_and_launcher_test.cpp)
 target_link_libraries(latency_and_launcher_test PRIVATE primevr_engine)
 add_test(NAME latency_and_launcher_test COMMAND latency_and_launcher_test)
+
+add_executable(prime_disc_smoke_test tests/prime_disc_smoke_test.cpp)
+target_link_libraries(prime_disc_smoke_test PRIVATE primevr_engine)
+add_test(NAME prime_disc_smoke_test COMMAND prime_disc_smoke_test)
+
+add_executable(oot_smoke_test tests/oot_smoke_test.cpp)
+target_link_libraries(oot_smoke_test PRIVATE primevr_engine)
+add_test(NAME oot_smoke_test COMMAND oot_smoke_test)
+
+add_executable(stereo_smoke_demo tools/stereo_smoke_demo.cpp)
+target_link_libraries(stereo_smoke_demo PRIVATE primevr_engine)
 
 add_executable(vr_launcher tools/vr_launcher.cpp)
 target_link_libraries(vr_launcher PRIVATE primevr_engine)
