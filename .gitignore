@@ -18,6 +18,12 @@ reference/
 *.ciso
 *.wbfs
 *.nkit
+*.z64
+*.n64
+*.v64
+*.otr
+*.o2r
+roms/
 textures/
 user_textures/
 
