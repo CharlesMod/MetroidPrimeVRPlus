@@ -1,7 +1,7 @@
 #include "direct_display_backend.hpp"
+#include "../vr_core/platform_dynlib.hpp"
 
 #include <cstring>
-#include <dlfcn.h>
 #include <vector>
 
 namespace primevr::hmd {
@@ -24,13 +24,13 @@ DirectDisplayHmdBackend::~DirectDisplayHmdBackend() { Shutdown(); }
 
 DirectDisplayCapabilities DirectDisplayHmdBackend::ProbeVulkanDirectDisplay() {
     DirectDisplayCapabilities caps{};
-    void* lib = ::dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
+    void* lib = primevr::platform::OpenDynLib(primevr::platform::VulkanLibraryName());
     if (!lib) {
         return caps;
     }
 
     auto fn_enum = reinterpret_cast<PFN_vkEnumerateInstanceExtensionProperties>(
-        ::dlsym(lib, "vkEnumerateInstanceExtensionProperties"));
+        primevr::platform::LoadDynSym(lib, "vkEnumerateInstanceExtensionProperties"));
     if (fn_enum) {
         uint32_t count = 0;
         if (fn_enum(nullptr, &count, nullptr) == 0 && count > 0) {
@@ -49,7 +49,7 @@ DirectDisplayCapabilities DirectDisplayHmdBackend::ProbeVulkanDirectDisplay() {
         }
     }
 
-    ::dlclose(lib);
+    primevr::platform::CloseDynLib(lib);
     return caps;
 }
 

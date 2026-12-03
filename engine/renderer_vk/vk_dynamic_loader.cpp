@@ -1,8 +1,8 @@
 #include "vk_dynamic_loader.hpp"
+#include "../vr_core/platform_dynlib.hpp"
 
 #include <algorithm>
 #include <cstring>
-#include <dlfcn.h>
 #include <sstream>
 #include <unordered_set>
 
@@ -12,7 +12,7 @@ namespace {
 
 template <typename Fn>
 bool LoadDlSymbol(void* handle, const char* name, Fn& out_fn) noexcept {
-    void* raw = dlsym(handle, name);
+    void* raw = primevr::platform::LoadDynSym(handle, name);
     if (!raw) {
         out_fn = nullptr;
         return false;
@@ -192,20 +192,26 @@ void VulkanContext::Shutdown() {
     vkDeviceWaitIdle_ = nullptr;
 
     if (lib_handle_) {
-        dlclose(lib_handle_);
+        primevr::platform::CloseDynLib(lib_handle_);
         lib_handle_ = nullptr;
     }
 }
 
 bool VulkanContext::LoadLibrary(std::string* out_error) {
+#ifdef _WIN32
+    constexpr const char* kCandidates[] = {
+        "vulkan-1.dll",
+    };
+#else
     constexpr const char* kCandidates[] = {
         "libvulkan.so.1",
         "/usr/lib64/libvulkan.so.1",
         "libvulkan.so",
     };
+#endif
 
     for (const char* path : kCandidates) {
-        lib_handle_ = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+        lib_handle_ = primevr::platform::OpenDynLib(path);
         if (lib_handle_) {
             break;
         }
@@ -213,16 +219,15 @@ bool VulkanContext::LoadLibrary(std::string* out_error) {
 
     if (!lib_handle_) {
         if (out_error) {
-            const char* err = dlerror();
-            *out_error = std::string("Failed to dlopen libvulkan.so.1: ") +
-                         (err ? err : "unknown error");
+            *out_error = std::string("Failed to load Vulkan runtime library (") +
+                         primevr::platform::VulkanLibraryName() + ")";
         }
         return false;
     }
 
     if (!LoadDlSymbol(lib_handle_, "vkGetInstanceProcAddr", vkGetInstanceProcAddr_)) {
         if (out_error) {
-            *out_error = "Failed to resolve vkGetInstanceProcAddr from libvulkan.so.1";
+            *out_error = "Failed to resolve vkGetInstanceProcAddr from Vulkan runtime";
         }
         return false;
     }

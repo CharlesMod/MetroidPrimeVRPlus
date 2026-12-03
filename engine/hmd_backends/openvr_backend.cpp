@@ -1,8 +1,8 @@
 #include "openvr_backend.hpp"
 #include "lens_distortion.hpp"
+#include "../vr_core/platform_dynlib.hpp"
 
 #include <cstdlib>
-#include <dlfcn.h>
 #include <filesystem>
 #include <vector>
 
@@ -15,6 +15,13 @@ using PFN_VR_InitInternal = uint32_t (*)(int32_t* peError, int32_t eType);
 using PFN_VR_ShutdownInternal = void (*)();
 
 std::vector<std::string> CandidateOpenVrLibraryPaths() {
+#ifdef _WIN32
+    return {
+        "openvr_api.dll",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\SteamVR\\bin\\win64\\openvr_api.dll",
+        "C:\\Program Files\\Steam\\steamapps\\common\\SteamVR\\bin\\win64\\openvr_api.dll",
+    };
+#else
     std::vector<std::string> paths = {"libopenvr_api.so"};
     if (const char* home = std::getenv("HOME")) {
         const std::string h(home);
@@ -22,6 +29,11 @@ std::vector<std::string> CandidateOpenVrLibraryPaths() {
         paths.push_back(h + "/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/SteamVR/bin/linux64/libopenvr_api.so");
     }
     return paths;
+#endif
+}
+
+bool IsBareLibraryName(const std::string& p) {
+    return p == "libopenvr_api.so" || p == "openvr_api.dll";
 }
 
 } // namespace
@@ -33,15 +45,15 @@ OpenVrHmdBackend::~OpenVrHmdBackend() { Shutdown(); }
 
 bool OpenVrHmdBackend::IsRuntimeAvailable(std::string* resolved_path_out) {
     for (const auto& candidate : CandidateOpenVrLibraryPaths()) {
-        if (candidate != "libopenvr_api.so" && !std::filesystem::exists(candidate)) {
+        if (!IsBareLibraryName(candidate) && !std::filesystem::exists(candidate)) {
             continue;
         }
-        void* lib = ::dlopen(candidate.c_str(), RTLD_LAZY | RTLD_LOCAL);
+        void* lib = primevr::platform::OpenDynLib(candidate.c_str());
         if (lib) {
             if (resolved_path_out) {
                 *resolved_path_out = candidate;
             }
-            ::dlclose(lib);
+            primevr::platform::CloseDynLib(lib);
             return true;
         }
     }
@@ -52,26 +64,26 @@ bool OpenVrHmdBackend::Initialize() {
     Shutdown();
 
     for (const auto& candidate : CandidateOpenVrLibraryPaths()) {
-        if (candidate != "libopenvr_api.so" && !std::filesystem::exists(candidate)) {
+        if (!IsBareLibraryName(candidate) && !std::filesystem::exists(candidate)) {
             continue;
         }
-        openvr_lib_ = ::dlopen(candidate.c_str(), RTLD_NOW | RTLD_LOCAL);
+        openvr_lib_ = primevr::platform::OpenDynLib(candidate.c_str());
         if (openvr_lib_) {
             break;
         }
     }
 
     if (!openvr_lib_) {
-        last_status_ = "libopenvr_api.so not found (install SteamVR or use DirectDisplayHmdBackend)";
+        last_status_ = "OpenVR runtime library not found (install SteamVR or use DirectDisplayHmdBackend)";
         return false;
     }
 
-    auto fn_installed =
-        reinterpret_cast<PFN_VR_IsRuntimeInstalled>(::dlsym(openvr_lib_, "VR_IsRuntimeInstalled"));
-    auto fn_present =
-        reinterpret_cast<PFN_VR_IsHmdPresent>(::dlsym(openvr_lib_, "VR_IsHmdPresent"));
-    auto fn_init =
-        reinterpret_cast<PFN_VR_InitInternal>(::dlsym(openvr_lib_, "VR_InitInternal"));
+    auto fn_installed = reinterpret_cast<PFN_VR_IsRuntimeInstalled>(
+        primevr::platform::LoadDynSym(openvr_lib_, "VR_IsRuntimeInstalled"));
+    auto fn_present = reinterpret_cast<PFN_VR_IsHmdPresent>(
+        primevr::platform::LoadDynSym(openvr_lib_, "VR_IsHmdPresent"));
+    auto fn_init = reinterpret_cast<PFN_VR_InitInternal>(
+        primevr::platform::LoadDynSym(openvr_lib_, "VR_InitInternal"));
 
     if (!fn_installed || !fn_present || !fn_init) {
         last_status_ = "OpenVR shared library missing required C ABI symbols";
@@ -104,12 +116,12 @@ void OpenVrHmdBackend::Shutdown() noexcept {
     if (openvr_lib_) {
         if (connected_) {
             auto fn_shutdown = reinterpret_cast<PFN_VR_ShutdownInternal>(
-                ::dlsym(openvr_lib_, "VR_ShutdownInternal"));
+                primevr::platform::LoadDynSym(openvr_lib_, "VR_ShutdownInternal"));
             if (fn_shutdown) {
                 fn_shutdown();
             }
         }
-        ::dlclose(openvr_lib_);
+        primevr::platform::CloseDynLib(openvr_lib_);
         openvr_lib_ = nullptr;
     }
     connected_ = false;

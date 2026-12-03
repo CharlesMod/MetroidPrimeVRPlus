@@ -71,13 +71,23 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design specificati
 
 ---
 
-## Building & Running Tests (Linux / Bazzite)
+## Building & Running Tests (Linux / Bazzite & Windows)
 
+### Linux / Bazzite (Zero-dependency `make`)
 Requires only `g++` (C++20) and `make`—no Vulkan development headers or `rpm-ostree` layering required:
 
 ```bash
 make test
 make bench
+```
+
+### Windows (MSVC / Visual Studio) & Cross-Platform CMake
+Uses Winsock2 (`ws2_32`) and dynamic `vulkan-1.dll` / `openvr_api.dll` loading—no Vulkan SDK or OpenVR headers required:
+
+```powershell
+cmake -B build
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 ### Verified Reference Output (Bazzite Linux, Intel i7-12700KF, NVIDIA RTX 5080)

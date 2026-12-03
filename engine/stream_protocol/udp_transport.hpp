@@ -3,17 +3,29 @@
 #include "protocol.hpp"
 
 #include <cstdint>
-#include <netinet/in.h>
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <netinet/in.h>
+#endif
+
 namespace primevr::stream {
 
-// Monotonic steady clock in nanoseconds (Linux CLOCK_MONOTONIC).
+// Monotonic steady clock in nanoseconds (Linux & Windows).
 uint64_t NowNanos() noexcept;
 
 struct ClockSyncEstimate {
-    int64_t offset_ns = 0;   // client_time + offset_ns ~= host_time
+    int64_t offset_ns = 0; // client_time + offset_ns ~= host_time
     uint64_t rtt_ns = 0;
     bool valid = false;
 };
@@ -32,8 +44,8 @@ struct ClockPongPacket {
 };
 #pragma pack(pop)
 
-// Low-latency Linux UDP socket configured with DSCP EF (WMM Voice/Video queue)
-// and tuned socket buffers for Wi-Fi 5/6 VR streaming.
+// Low-latency cross-platform (Linux + Windows Winsock2) UDP socket configured
+// with DSCP EF (WMM Voice/Video queue) and tuned buffers for Wi-Fi 5/6 VR streaming.
 class UdpSocket {
 public:
     UdpSocket() = default;
@@ -44,7 +56,7 @@ public:
 
     bool Open(uint16_t bind_port, bool enable_dscp_ef = true);
     void Close() noexcept;
-    bool IsOpen() const noexcept { return fd_ >= 0; }
+    bool IsOpen() const noexcept;
     uint16_t BoundPort() const noexcept { return bound_port_; }
 
     // Non-blocking send/receive.
@@ -60,7 +72,11 @@ public:
     static bool MakeAddress(const std::string& ip, uint16_t port, sockaddr_in& out) noexcept;
 
 private:
+#ifdef _WIN32
+    uintptr_t fd_ = ~static_cast<uintptr_t>(0); // INVALID_SOCKET
+#else
     int fd_ = -1;
+#endif
     uint16_t bound_port_ = 0;
 };
 
