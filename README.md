@@ -1,0 +1,99 @@
+# MetroidPrimeVRPlus
+
+**A ground-up, zero-OpenXR VR engine, native Vulkan 1.4 multiview + PBR renderer, and ultra-low-latency Linux-to-Quest 3 wireless streaming stack for *Metroid Prime* (GameCube).**
+
+> **Legal Notice:** This repository contains **zero copyrighted game assets, ROMs, keys, or proprietary binaries**. Playing *Metroid Prime* requires your own legally dumped GameCube disc image.
+
+---
+
+## Why Build a New VR Engine?
+
+Existing native *Metroid Prime* VR ports route GameCube GX graphics through WebGPU/Dawn (rendering two separate passes per eye), tie game logic tightly to OpenXR, only swap diffuse textures, and either run under mobile Quest GPU budgets or add extra PCVR compositor hops.
+
+**MetroidPrimeVRPlus** pushes past the status quo across every layer:
+
+* **Zero OpenXR in the Core Engine:** Custom 6DoF pose prediction, stereo frustum/culling math, arm-cannon stabilization, and binary UDP streaming protocol (`PVR1`). Only the thin Quest 3 Android receiver touches Meta's hardware display/sensor shim.
+* **Single-Pass Vulkan 1.4 Multiview + Zero-Copy AV1 Hardware Encode:** Dynamic `libvulkan.so.1` loading (Bazzite / immutable Linux friendly—no system header layering needed) with `VK_KHR_multiview`, `VK_KHR_fragment_shading_rate`, `VK_KHR_video_encode_av1`, `VK_KHR_video_encode_intra_refresh`, and `VK_KHR_video_encode_quantization_map`.
+* **Hardware Foveated Rendering + Hardware Foveated Encoding:** Concentrates shader and AV1 quantization budget in the Quest 3 pancake-lens sweet spot while using **Cyclic Intra-Refresh** to eliminate IDR keyframe bitrate spikes on Wi-Fi 5 APs.
+* **Hybrid HD + PBR Material Engine:** Loads both **Dolphin HD texture packs** (`tex1_<W>x<H>_<hash>_<fmt>`) and **native Retro `TXTR` Asset ID PBR bundles** (`0xXXXXXXXX_albedo/_normal/_orm/_emissive` in `.ktx2`/`.dds`/`.png`) with an O(1) LRU cache and deterministic priority (**Native PBR > Dolphin HD > Original GC**).
+* **0-Lag On-Device Async Timewarp (ATW):** Every encoded stereo video frame is tagged with the exact `pose_id` used to render it; the Quest 3 receiver warps the decoded AV1 10-bit `SurfaceTexture` against the latest IMU pose at scanout.
+* **Built for *Metroid Prime* VR Comfort & Immersion:**
+  * 6DoF smoothed arm cannon with optional **two-handed off-hand stabilization**
+  * Horizon-locked, yaw-stabilized **Morph Ball** comfort camera
+  * Clean `World` / `Visor` / `Menu` stereo draw pass routing and upright head-billboarding
+
+---
+
+## Architecture
+
+```
+PC Host (Linux / Bazzite + RTX 5080)                     Meta Quest 3 (Wi-Fi 5/6)
+┌──────────────────────────────────────────┐             ┌──────────────────────────────┐
+│ Metroid Prime Bridge (engine/prime_bridge│             │ Quest Receiver (quest_client)│
+│  • Stereo Camera / Culling / Morph Ball  │             │  • UDP Reassembler (PVR1)    │
+│  • 6DoF Arm Cannon + 2-Handed Stabilizer │             │  • AMediaCodec AV1 10-bit    │
+│  • Hybrid TXTR / Dolphin PBR Hook        │             │  • On-Device 0-Lag ATW Warp  │
+├──────────────────────────────────────────┤             │  • 1000 Hz Pose Uplink + PTP │
+│ Native Vulkan 1.4 Renderer (renderer_vk) │             └──────────────▲───────────────┘
+│  • VK_KHR_multiview + Reverse-Z Stereo   │                            │
+│  • GLSL 4.60 TEV + PBR Shaders           │     DSCP EF (WMM VO/VI)    │
+│  • Zero-Copy VK_KHR_video_encode_av1     │    Paced UDP Micro-Bursts  │
+│  • Foveated QP Map + Cyclic Intra-Refresh├────────────────────────────┘
+└──────────────────────────────────────────┘
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design specification and Wi-Fi 5 dedicated-AP tuning guide.
+
+---
+
+## Repository Layout
+
+| Path | Description |
+|---|---|
+| `engine/vr_core/` | Prime ↔ VR coordinate transforms, 6DoF velocity pose predictor, reverse-Z asymmetric stereo projection, combined culling tangents, arm-cannon smoother. |
+| `engine/renderer_vk/` | Dynamic Vulkan 1.4 loader (`dlopen`), RTX 5080 Graphics + Video Encode queue initialization, foveated QP map & cyclic intra-refresh planners, and `GL_EXT_multiview` PBR shaders. |
+| `engine/stream_protocol/` | `PVR1` binary UDP wire protocol, MTU-safe frame fragmenter/reassembler, DSCP EF (`0xB8`) Linux UDP socket transport, and sub-ms micro-burst pacer. |
+| `engine/hd_assets/` | Hybrid Dolphin HD pack + native `TXTR` PBR material scanner & registry. |
+| `engine/prime_bridge/` | Zero-OpenXR *Metroid Prime* camera, arm cannon, Morph Ball comfort, visor routing, and `TXTR` LRU hook layer. |
+| `quest_client/` | Android NDK `arm64-v8a` Quest 3 receiver scaffold, Snapdragon XR2 Gen 2 low-latency `AMediaCodec` AV1/HEVC decoder, ATW reprojector, and GLES3 warp shaders. |
+| `tests/` & `tools/` | Unit test suites for every subsystem plus a 180 Mbps @ 90 Hz paced UDP latency benchmark. |
+
+---
+
+## Building & Running Tests (Linux / Bazzite)
+
+Requires only `g++` (C++20) and `make`—no Vulkan development headers or `rpm-ostree` layering required:
+
+```bash
+make test
+make bench
+```
+
+### Verified Reference Output (Bazzite Linux, Intel i7-12700KF, NVIDIA RTX 5080)
+
+```text
+[PASS] All PrimeVR Milestone 1 engine tests passed!
+Selected GPU: NVIDIA GeForce RTX 5080 (Discrete GPU) [gfxQF=0, encQF=4]
+Enabled Device Extensions (10): VK_KHR_multiview, VK_KHR_fragment_shading_rate,
+  VK_KHR_video_queue, VK_KHR_video_encode_queue, VK_KHR_video_encode_av1,
+  VK_KHR_video_encode_h265, VK_KHR_video_encode_intra_refresh,
+  VK_KHR_video_encode_quantization_map, VK_KHR_external_memory_fd,
+  VK_EXT_external_memory_dma_buf
+[PASS] All PrimeVR renderer_vk tests passed!
+[PASS] All PrimeBridge tests passed!
+ALL QUEST CLIENT TESTS PASSED (0 failures)
+[BENCH] PrimeVR Linux Paced UDP (180 Mbps @ 90 Hz AV1 sim, 2.0 ms pacing)
+        Frames: 60/60 (0% loss)
+        Transport Latency p50: 2.075 ms | p99: 2.194 ms
+```
+
+See [quest_client/README.md](quest_client/README.md) for Android NDK cross-compilation and `adb install` instructions for Meta Quest 3.
+
+---
+
+## Roadmap
+
+- [x] **Milestone 1:** Core VR math, 6DoF pose prediction, `PVR1` UDP protocol, DSCP EF paced transport, hybrid Dolphin + native PBR asset registry.
+- [x] **Milestone 2:** Dynamic Vulkan 1.4 RTX 5080 multiview + AV1/Intra-Refresh/QP-Map infrastructure, Quest 3 ATW/MediaCodec receiver scaffold, zero-OpenXR *Metroid Prime* bridge.
+- [ ] **Milestone 3:** Live Vulkan multiview PBR test scene → `VK_KHR_video_encode_av1` → live wireless Quest 3 APK streaming over dedicated Wi-Fi 5 AP.
+- [ ] **Milestone 4:** Full *Metroid Prime* GameCube decomp game loop & GX draw-list integration.

@@ -1,0 +1,29 @@
+# Build artifacts
+build/
+*.o
+*.obj
+*.a
+*.so
+*.apk
+*.aab
+*.dex
+
+# External reference clones (never committed)
+reference/
+
+# User-supplied game images, ROMs, and texture packs (never committed)
+*.iso
+*.gcm
+*.rvz
+*.ciso
+*.wbfs
+*.nkit
+textures/
+user_textures/
+
+# Editor / OS clutter
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~
