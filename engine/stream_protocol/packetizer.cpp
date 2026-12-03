@@ -5,8 +5,10 @@
 
 namespace primevr::stream {
 
-std::vector<std::vector<uint8_t>> FragmentVideoFrame(
+std::vector<std::vector<uint8_t>> FragmentVideoSlice(
     uint64_t frame_id,
+    uint8_t slice_index,
+    uint8_t slice_count,
     uint64_t pose_id,
     uint64_t render_timestamp_ns,
     uint8_t codec,
@@ -15,7 +17,7 @@ std::vector<std::vector<uint8_t>> FragmentVideoFrame(
     size_t size,
     uint32_t& sequence_counter) {
     std::vector<std::vector<uint8_t>> packets;
-    if (!data || size == 0) {
+    if (!data || size == 0 || slice_count == 0 || slice_index >= slice_count) {
         return packets;
     }
 
@@ -42,6 +44,8 @@ std::vector<std::vector<uint8_t>> FragmentVideoFrame(
         hdr.payload_bytes = static_cast<uint16_t>(chunk_len);
         hdr.codec = codec;
         hdr.is_idr = is_idr ? 1 : 0;
+        hdr.slice_index = slice_index;
+        hdr.slice_count = slice_count;
 
         std::vector<uint8_t> pkt(kHeaderSize + chunk_len);
         std::memcpy(pkt.data(), &hdr, kHeaderSize);
@@ -50,6 +54,19 @@ std::vector<std::vector<uint8_t>> FragmentVideoFrame(
     }
 
     return packets;
+}
+
+std::vector<std::vector<uint8_t>> FragmentVideoFrame(
+    uint64_t frame_id,
+    uint64_t pose_id,
+    uint64_t render_timestamp_ns,
+    uint8_t codec,
+    bool is_idr,
+    const uint8_t* data,
+    size_t size,
+    uint32_t& sequence_counter) {
+    return FragmentVideoSlice(frame_id, 0, 1, pose_id, render_timestamp_ns, codec, is_idr, data,
+                              size, sequence_counter);
 }
 
 std::optional<ReassembledFrame> FrameReassembler::PushFragment(const uint8_t* packet_data,
@@ -69,13 +86,15 @@ std::optional<ReassembledFrame> FrameReassembler::PushFragment(const uint8_t* pa
         hdr.header.type != PacketType::VideoFragment ||
         hdr.fragment_count == 0 ||
         hdr.fragment_index >= hdr.fragment_count ||
+        hdr.slice_count == 0 ||
+        hdr.slice_index >= hdr.slice_count ||
         packet_size < kHeaderSize + hdr.payload_bytes) {
         return std::nullopt;
     }
 
-    auto it = inflight_.find(hdr.frame_id);
+    const uint64_t slice_key = (hdr.frame_id << 8) | static_cast<uint64_t>(hdr.slice_index);
+    auto it = inflight_.find(slice_key);
     if (it == inflight_.end()) {
-        // Evict oldest frame if queue is full.
         if (inflight_.size() >= max_inflight_frames_) {
             auto oldest = inflight_.begin();
             for (auto cur = inflight_.begin(); cur != inflight_.end(); ++cur) {
@@ -87,6 +106,9 @@ std::optional<ReassembledFrame> FrameReassembler::PushFragment(const uint8_t* pa
         }
 
         InFlight entry{};
+        entry.frame_id = hdr.frame_id;
+        entry.slice_index = hdr.slice_index;
+        entry.slice_count = hdr.slice_count;
         entry.pose_id = hdr.pose_id;
         entry.render_timestamp_ns = hdr.render_timestamp_ns;
         entry.total_bytes = hdr.total_frame_bytes;
@@ -95,7 +117,7 @@ std::optional<ReassembledFrame> FrameReassembler::PushFragment(const uint8_t* pa
         entry.is_idr = hdr.is_idr != 0;
         entry.buffer.resize(hdr.total_frame_bytes);
         entry.received_mask.assign(hdr.fragment_count, 0);
-        it = inflight_.emplace(hdr.frame_id, std::move(entry)).first;
+        it = inflight_.emplace(slice_key, std::move(entry)).first;
     }
 
     InFlight& frame = it->second;
@@ -112,7 +134,9 @@ std::optional<ReassembledFrame> FrameReassembler::PushFragment(const uint8_t* pa
 
     if (frame.received_fragments == frame.expected_fragments) {
         ReassembledFrame done{};
-        done.frame_id = hdr.frame_id;
+        done.frame_id = frame.frame_id;
+        done.slice_index = frame.slice_index;
+        done.slice_count = frame.slice_count;
         done.pose_id = frame.pose_id;
         done.render_timestamp_ns = frame.render_timestamp_ns;
         done.codec = frame.codec;

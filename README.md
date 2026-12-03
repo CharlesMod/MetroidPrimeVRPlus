@@ -65,9 +65,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design specificati
 | `engine/renderer_vk/` | Dynamic Vulkan 1.4 loader (`dlopen`), RTX 5080 Graphics + Video Encode queue initialization, foveated QP map & cyclic intra-refresh planners, and `GL_EXT_multiview` PBR shaders. |
 | `engine/stream_protocol/` | `PVR1` binary UDP wire protocol, MTU-safe frame fragmenter/reassembler, DSCP EF (`0xB8`) Linux UDP socket transport, and sub-ms micro-burst pacer. |
 | `engine/hd_assets/` | Hybrid Dolphin HD pack + native `TXTR` PBR material scanner & registry. |
-| `engine/prime_bridge/` | Zero-OpenXR *Metroid Prime* camera, arm cannon, Morph Ball comfort, visor routing, and `TXTR` LRU hook layer. |
+| `engine/prime_bridge/` | Zero-OpenXR *Metroid Prime* camera, arm cannon, Morph Ball comfort, visor routing, decoupled 60 Hz-sim / 90–144 Hz-VR `PrimeGameLoop`, and `TXTR` LRU hook layer. |
+| `engine/launcher/` | Generic `IVrGamePlugin` interface & registry + **Ocarina of Time VR Plugin** (6DoF Master Sword velocity swing/damage, Hylian Shield parry, two-handed Fairy Bow, Ocarina-to-mouth gesture). |
 | `quest_client/` | Android NDK `arm64-v8a` Quest 3 receiver scaffold, Snapdragon XR2 Gen 2 low-latency `AMediaCodec` AV1/HEVC decoder, ATW reprojector, and GLES3 warp shaders. |
-| `tests/` & `tools/` | Unit test suites for every subsystem plus a 180 Mbps @ 90 Hz paced UDP latency benchmark. |
+| `tests/` & `tools/` | 7 unit/integration test suites, generic `vr_launcher` CLI, Bazzite NIC coalescing tuner (`tune_bazzite_nic.sh`), and 180 Mbps @ 90 Hz paced UDP latency benchmark. |
 
 ---
 
@@ -111,6 +112,19 @@ ALL QUEST CLIENT TESTS PASSED (0 failures)
 See [quest_client/README.md](quest_client/README.md) for Android NDK cross-compilation and `adb install` instructions for Meta Quest 3.
 
 ---
+
+## Generic VR Launcher Usage
+
+```bash
+# Launch Metroid Prime VR (Quest 3 wireless, Valve Index, or HTC Vive)
+./build/vr_launcher --game prime --hmd quest3 --hd-pack /path/to/hd_pack
+
+# Launch Ocarina of Time VR (6DoF Master Sword swing, Shield Parry, Fairy Bow)
+./build/vr_launcher --game oot --hmd index
+
+# Optional (Linux/Bazzite): disable Ethernet interrupt coalescing for minimum Quest 3 jitter
+sudo ./tools/tune_bazzite_nic.sh
+```
 
 ## Roadmap
 

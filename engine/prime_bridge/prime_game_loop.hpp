@@ -1,8 +1,10 @@
 #pragma once
 
 #include "../hd_assets/material_registry.hpp"
+#include "../renderer_vk/late_latch_ubo.hpp"
 #include "../renderer_vk/multiview_pbr_pipeline.hpp"
 #include "../vr_core/hmd_backend.hpp"
+#include "../vr_core/jit_pacer.hpp"
 #include "prime_txtr_hook.hpp"
 #include "prime_vr_bridge.hpp"
 
@@ -65,6 +67,8 @@ public:
 
     PrimeVrBridge& Bridge() noexcept { return bridge_; }
     PrimeTxtrHook& TextureHook() noexcept { return txtr_hook_; }
+    JitFramePacer& Pacer() noexcept { return pacer_; }
+    vk::LateLatchUboRing& LateLatchRing() noexcept { return late_latch_ring_; }
     const GameLoopStats& Stats() const noexcept { return stats_; }
 
 private:
@@ -75,6 +79,8 @@ private:
     PrimeVrBridge bridge_;
     PrimeTxtrHook txtr_hook_;
     vk::CyclicIntraRefreshPlanner intra_refresh_;
+    JitFramePacer pacer_;
+    vk::LateLatchUboRing late_latch_ring_;
 
     PrimeTransform base_camera_{};
     Vec3 ball_world_pos_{};

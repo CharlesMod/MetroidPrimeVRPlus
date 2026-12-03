@@ -76,6 +76,8 @@ struct VideoFragmentHeader {
     uint16_t payload_bytes;
     uint8_t codec; // 0 = H.264, 1 = HEVC, 2 = AV1
     uint8_t is_idr;
+    uint8_t slice_index; // Sub-frame slice index [0, slice_count - 1]
+    uint8_t slice_count; // Total horizontal slices in this stereo frame (1 = full frame)
 };
 
 struct HapticPulsePacket {
@@ -88,7 +90,21 @@ struct HapticPulsePacket {
 
 #pragma pack(pop)
 
-// Splits an encoded stereo video frame into MTU-safe UDP fragments.
+// Splits an encoded stereo video slice (or full frame when slice_count == 1) into MTU-safe UDP fragments.
+// Sub-frame slicing lets Quest 3 start hardware AV1 decoding on Slice 0 while Sprinter encodes Slice 1.
+std::vector<std::vector<uint8_t>> FragmentVideoSlice(
+    uint64_t frame_id,
+    uint8_t slice_index,
+    uint8_t slice_count,
+    uint64_t pose_id,
+    uint64_t render_timestamp_ns,
+    uint8_t codec,
+    bool is_idr,
+    const uint8_t* data,
+    size_t size,
+    uint32_t& sequence_counter);
+
+// Convenience wrapper for single-slice (whole-frame) streaming.
 std::vector<std::vector<uint8_t>> FragmentVideoFrame(
     uint64_t frame_id,
     uint64_t pose_id,
@@ -101,6 +117,8 @@ std::vector<std::vector<uint8_t>> FragmentVideoFrame(
 
 struct ReassembledFrame {
     uint64_t frame_id = 0;
+    uint8_t slice_index = 0;
+    uint8_t slice_count = 1;
     uint64_t pose_id = 0;
     uint64_t render_timestamp_ns = 0;
     uint8_t codec = 0;
@@ -109,15 +127,19 @@ struct ReassembledFrame {
 };
 
 // Reassembles incoming UDP video fragments out-of-order on the Quest receiver.
+// Supports independent sub-frame slices so each slice emits immediately upon completion.
 class FrameReassembler {
 public:
-    explicit FrameReassembler(size_t max_inflight_frames = 4)
-        : max_inflight_frames_(max_inflight_frames) {}
+    explicit FrameReassembler(size_t max_inflight_slices = 16)
+        : max_inflight_frames_(max_inflight_slices) {}
 
     std::optional<ReassembledFrame> PushFragment(const uint8_t* packet_data, size_t packet_size);
 
 private:
     struct InFlight {
+        uint64_t frame_id = 0;
+        uint8_t slice_index = 0;
+        uint8_t slice_count = 1;
         uint64_t pose_id = 0;
         uint64_t render_timestamp_ns = 0;
         uint32_t total_bytes = 0;

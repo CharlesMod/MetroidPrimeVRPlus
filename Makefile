@@ -29,18 +29,21 @@ BRIDGE_SRCS := \
 ALL_ENGINE_SRCS := \
 	engine/vr_core/pose_predictor.cpp \
 	engine/vr_core/hmd_profiles.cpp \
+	engine/vr_core/jit_pacer.cpp \
 	engine/stream_protocol/packetizer.cpp \
 	engine/stream_protocol/udp_transport.cpp \
 	engine/hd_assets/material_registry.cpp \
 	engine/renderer_vk/vk_dynamic_loader.cpp \
 	engine/renderer_vk/multiview_pbr_pipeline.cpp \
+	engine/renderer_vk/late_latch_ubo.cpp \
 	engine/hmd_backends/lens_distortion.cpp \
 	engine/hmd_backends/direct_display_backend.cpp \
 	engine/hmd_backends/openvr_backend.cpp \
 	engine/hmd_backends/quest_stream_backend.cpp \
 	engine/prime_bridge/prime_vr_bridge.cpp \
 	engine/prime_bridge/prime_txtr_hook.cpp \
-	engine/prime_bridge/prime_game_loop.cpp
+	engine/prime_bridge/prime_game_loop.cpp \
+	engine/launcher/oot_vr_plugin.cpp
 
 QUEST_SRCS := \
 	quest_client/src/atw_reprojector.cpp \
@@ -58,6 +61,8 @@ all: \
 	$(BUILD_DIR)/quest_client_test \
 	$(BUILD_DIR)/hmd_backends_test \
 	$(BUILD_DIR)/game_loop_test \
+	$(BUILD_DIR)/latency_and_launcher_test \
+	$(BUILD_DIR)/vr_launcher \
 	$(BUILD_DIR)/stream_bench
 
 $(BUILD_DIR)/engine_tests: $(CORE_SRCS) tests/engine_tests.cpp
@@ -84,17 +89,28 @@ $(BUILD_DIR)/game_loop_test: $(ALL_ENGINE_SRCS) tests/game_loop_test.cpp
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(ALL_ENGINE_SRCS) tests/game_loop_test.cpp -ldl -o $@
 
+$(BUILD_DIR)/latency_and_launcher_test: $(ALL_ENGINE_SRCS) tests/latency_and_launcher_test.cpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(ALL_ENGINE_SRCS) tests/latency_and_launcher_test.cpp -ldl -o $@
+
+$(BUILD_DIR)/vr_launcher: $(ALL_ENGINE_SRCS) tools/vr_launcher.cpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(ALL_ENGINE_SRCS) tools/vr_launcher.cpp -ldl -o $@
+
 $(BUILD_DIR)/stream_bench: $(CORE_SRCS) tools/stream_bench.cpp
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -pthread $(CORE_SRCS) tools/stream_bench.cpp -o $@
 
-test: $(BUILD_DIR)/engine_tests $(BUILD_DIR)/renderer_vk_test $(BUILD_DIR)/prime_bridge_test $(BUILD_DIR)/quest_client_test $(BUILD_DIR)/hmd_backends_test $(BUILD_DIR)/game_loop_test
+test: $(BUILD_DIR)/engine_tests $(BUILD_DIR)/renderer_vk_test $(BUILD_DIR)/prime_bridge_test $(BUILD_DIR)/quest_client_test $(BUILD_DIR)/hmd_backends_test $(BUILD_DIR)/game_loop_test $(BUILD_DIR)/latency_and_launcher_test $(BUILD_DIR)/vr_launcher
 	./$(BUILD_DIR)/engine_tests
 	./$(BUILD_DIR)/renderer_vk_test
 	./$(BUILD_DIR)/prime_bridge_test
 	./$(BUILD_DIR)/quest_client_test
 	./$(BUILD_DIR)/hmd_backends_test
 	./$(BUILD_DIR)/game_loop_test
+	./$(BUILD_DIR)/latency_and_launcher_test
+	./$(BUILD_DIR)/vr_launcher --game oot --hmd index --demo-frames 5
+	./$(BUILD_DIR)/vr_launcher --game prime --hmd vive --demo-frames 5
 
 bench: $(BUILD_DIR)/stream_bench
 	./$(BUILD_DIR)/stream_bench

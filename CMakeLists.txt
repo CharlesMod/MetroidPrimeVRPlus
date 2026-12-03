@@ -14,11 +14,13 @@ endif()
 add_library(primevr_engine STATIC
     engine/vr_core/pose_predictor.cpp
     engine/vr_core/hmd_profiles.cpp
+    engine/vr_core/jit_pacer.cpp
     engine/stream_protocol/packetizer.cpp
     engine/stream_protocol/udp_transport.cpp
     engine/hd_assets/material_registry.cpp
     engine/renderer_vk/vk_dynamic_loader.cpp
     engine/renderer_vk/multiview_pbr_pipeline.cpp
+    engine/renderer_vk/late_latch_ubo.cpp
     engine/hmd_backends/lens_distortion.cpp
     engine/hmd_backends/direct_display_backend.cpp
     engine/hmd_backends/openvr_backend.cpp
@@ -26,6 +28,7 @@ add_library(primevr_engine STATIC
     engine/prime_bridge/prime_vr_bridge.cpp
     engine/prime_bridge/prime_txtr_hook.cpp
     engine/prime_bridge/prime_game_loop.cpp
+    engine/launcher/oot_vr_plugin.cpp
 )
 
 target_include_directories(primevr_engine PUBLIC
@@ -71,6 +74,13 @@ add_test(NAME hmd_backends_test COMMAND hmd_backends_test)
 add_executable(game_loop_test tests/game_loop_test.cpp)
 target_link_libraries(game_loop_test PRIVATE primevr_engine)
 add_test(NAME game_loop_test COMMAND game_loop_test)
+
+add_executable(latency_and_launcher_test tests/latency_and_launcher_test.cpp)
+target_link_libraries(latency_and_launcher_test PRIVATE primevr_engine)
+add_test(NAME latency_and_launcher_test COMMAND latency_and_launcher_test)
+
+add_executable(vr_launcher tools/vr_launcher.cpp)
+target_link_libraries(vr_launcher PRIVATE primevr_engine)
 
 add_executable(quest_client_test quest_client/tests/quest_client_test.cpp)
 target_link_libraries(quest_client_test PRIVATE primevr_quest_core)

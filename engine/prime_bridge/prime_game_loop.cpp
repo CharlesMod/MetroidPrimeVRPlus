@@ -140,6 +140,7 @@ bool PrimeGameLoop::StepFrame(double dt_sec,
 
     // Ordered stereo draw passes: World -> Visor -> Menu
     constexpr DrawPass kPassOrder[] = {DrawPass::World, DrawPass::Visor, DrawPass::Menu};
+    const size_t ubo_slot = late_latch_ring_.AcquireSlot(ctx.frame_index);
     for (DrawPass pass : kPassOrder) {
         bridge_.BeginDrawPass(pass);
         if (callbacks.on_render_pass) {
@@ -147,6 +148,10 @@ bool PrimeGameLoop::StepFrame(double dt_sec,
         }
     }
     bridge_.EndDrawPass();
+
+    // GPU Late-Latching: overwrite the persistently mapped StereoCameraUBO slot
+    // right before GPU submission so vertex shaders use the freshest HMD pose.
+    late_latch_ring_.Latch(ubo_slot, ctx.camera_ubo, hmd.head.pose_id);
 
     // Submit stereo frame to the active HMD backend (Quest 3 UDP / Index DRM / OpenVR)
     StereoFrameSubmission sub{};
@@ -164,7 +169,9 @@ bool PrimeGameLoop::StepFrame(double dt_sec,
     }
 
     stats_.rendered_frames++;
-    const double frame_ms = static_cast<double>(stream::NowNanos() - t_start) * 1e-6;
+    const uint64_t work_ns = stream::NowNanos() - t_start;
+    pacer_.RecordWorkDurationNs(work_ns);
+    const double frame_ms = static_cast<double>(work_ns) * 1e-6;
     total_frame_ms_ += frame_ms;
     stats_.avg_frame_ms = total_frame_ms_ / static_cast<double>(stats_.rendered_frames);
     return true;

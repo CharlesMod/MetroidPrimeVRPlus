@@ -94,6 +94,12 @@ bool UdpSocket::Open(uint16_t bind_port, bool enable_dscp_ef) {
         int tos = 0xB8;
         ::setsockopt(fd_, IPPROTO_IP, IP_TOS, &tos, sizeof(tos));
     }
+
+#ifdef SO_BUSY_POLL
+    // Best-effort Linux NIC busy-polling (50 us) to bypass interrupt coalescing latency.
+    int busy_poll_us = 50;
+    ::setsockopt(fd_, SOL_SOCKET, SO_BUSY_POLL, &busy_poll_us, sizeof(busy_poll_us));
+#endif
 #endif
 
     sockaddr_in addr{};
