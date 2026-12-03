@@ -1,8 +1,18 @@
 # MetroidPrimeVRPlus
 
-**A ground-up, zero-OpenXR VR engine, native Vulkan 1.4 multiview + PBR renderer, and ultra-low-latency Linux-to-Quest 3 wireless streaming stack for *Metroid Prime* (GameCube).**
+**A ground-up, zero-OpenXR VR engine, native Vulkan 1.4 multiview + PBR renderer, and multi-headset Linux VR stack for *Metroid Prime* (GameCube) — supporting Meta Quest 3 (wireless AV1), Valve Index (90/120/144 Hz), and HTC Vive (90 Hz OLED).**
 
 > **Legal Notice:** This repository contains **zero copyrighted game assets, ROMs, keys, or proprietary binaries**. Playing *Metroid Prime* requires your own legally dumped GameCube disc image.
+
+---
+
+## Supported Headsets (Zero OpenXR)
+
+| Headset | Transport / Backend | Refresh Rates | Key Hardware Features |
+|---|---|---|---|
+| **Meta Quest 3** | `QuestStreamHmdBackend` (`PVR1` paced UDP + DSCP EF) | 72 / 80 / 90 / 120 Hz | Zero-copy Vulkan AV1 10-bit, Foveated QP Map, Cyclic Intra-Refresh, On-Device 0-Lag ATW |
+| **Valve Index** | `DirectDisplayHmdBackend` (Linux DRM/Vulkan) or `OpenVrHmdBackend` (dynamic `libopenvr_api.so`) | 80 / 90 / 120 / 144 Hz | 1440×1600/eye, **±5° canted display projection**, RGB chromatic-aberration distortion mesh, **Index Knuckles** 5-finger curl + grip force |
+| **HTC Vive** | `DirectDisplayHmdBackend` (Linux DRM/Vulkan) or `OpenVrHmdBackend` (dynamic `libopenvr_api.so`) | 90 Hz | 1080×1200/eye, Fresnel RGB distortion mesh, **OLED black-smear floor clamp**, Vive Wand trackpad normalization |
 
 ---
 
@@ -50,7 +60,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design specificati
 
 | Path | Description |
 |---|---|
-| `engine/vr_core/` | Prime ↔ VR coordinate transforms, 6DoF velocity pose predictor, reverse-Z asymmetric stereo projection, combined culling tangents, arm-cannon smoother. |
+| `engine/vr_core/` | Pluggable `IHmdBackend` interface, Quest 3 / Index / Vive optical profiles, Prime ↔ VR math, 6DoF pose predictor, reverse-Z stereo projection, and arm-cannon smoother. |
+| `engine/hmd_backends/` | `DirectDisplayHmdBackend` (Linux `VK_KHR_display` / `VK_EXT_direct_mode_display` / `VK_EXT_acquire_drm_display`), dynamic `OpenVrHmdBackend` (`libopenvr_api.so`), `QuestStreamHmdBackend`, and RGB lens distortion / canted-eye math. |
 | `engine/renderer_vk/` | Dynamic Vulkan 1.4 loader (`dlopen`), RTX 5080 Graphics + Video Encode queue initialization, foveated QP map & cyclic intra-refresh planners, and `GL_EXT_multiview` PBR shaders. |
 | `engine/stream_protocol/` | `PVR1` binary UDP wire protocol, MTU-safe frame fragmenter/reassembler, DSCP EF (`0xB8`) Linux UDP socket transport, and sub-ms micro-burst pacer. |
 | `engine/hd_assets/` | Hybrid Dolphin HD pack + native `TXTR` PBR material scanner & registry. |

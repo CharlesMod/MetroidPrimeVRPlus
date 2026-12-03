@@ -3,9 +3,20 @@ CXXFLAGS := -std=c++20 -O2 -Wall -Wextra -Wpedantic -Iengine
 
 CORE_SRCS := \
 	engine/vr_core/pose_predictor.cpp \
+	engine/vr_core/hmd_profiles.cpp \
 	engine/stream_protocol/packetizer.cpp \
 	engine/stream_protocol/udp_transport.cpp \
 	engine/hd_assets/material_registry.cpp
+
+HMD_SRCS := \
+	engine/vr_core/hmd_profiles.cpp \
+	engine/vr_core/pose_predictor.cpp \
+	engine/stream_protocol/packetizer.cpp \
+	engine/stream_protocol/udp_transport.cpp \
+	engine/hmd_backends/lens_distortion.cpp \
+	engine/hmd_backends/direct_display_backend.cpp \
+	engine/hmd_backends/openvr_backend.cpp \
+	engine/hmd_backends/quest_stream_backend.cpp
 
 VK_SRCS := \
 	engine/renderer_vk/vk_dynamic_loader.cpp \
@@ -29,6 +40,7 @@ all: \
 	$(BUILD_DIR)/renderer_vk_test \
 	$(BUILD_DIR)/prime_bridge_test \
 	$(BUILD_DIR)/quest_client_test \
+	$(BUILD_DIR)/hmd_backends_test \
 	$(BUILD_DIR)/stream_bench
 
 $(BUILD_DIR)/engine_tests: $(CORE_SRCS) tests/engine_tests.cpp
@@ -47,15 +59,20 @@ $(BUILD_DIR)/quest_client_test: $(QUEST_SRCS) engine/stream_protocol/packetizer.
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -Iquest_client/src $(QUEST_SRCS) engine/stream_protocol/packetizer.cpp engine/stream_protocol/udp_transport.cpp quest_client/tests/quest_client_test.cpp -o $@
 
+$(BUILD_DIR)/hmd_backends_test: $(HMD_SRCS) tests/hmd_backends_test.cpp
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $(HMD_SRCS) tests/hmd_backends_test.cpp -ldl -o $@
+
 $(BUILD_DIR)/stream_bench: $(CORE_SRCS) tools/stream_bench.cpp
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -pthread $(CORE_SRCS) tools/stream_bench.cpp -o $@
 
-test: $(BUILD_DIR)/engine_tests $(BUILD_DIR)/renderer_vk_test $(BUILD_DIR)/prime_bridge_test $(BUILD_DIR)/quest_client_test
+test: $(BUILD_DIR)/engine_tests $(BUILD_DIR)/renderer_vk_test $(BUILD_DIR)/prime_bridge_test $(BUILD_DIR)/quest_client_test $(BUILD_DIR)/hmd_backends_test
 	./$(BUILD_DIR)/engine_tests
 	./$(BUILD_DIR)/renderer_vk_test
 	./$(BUILD_DIR)/prime_bridge_test
 	./$(BUILD_DIR)/quest_client_test
+	./$(BUILD_DIR)/hmd_backends_test
 
 bench: $(BUILD_DIR)/stream_bench
 	./$(BUILD_DIR)/stream_bench
